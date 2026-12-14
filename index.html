@@ -13,6 +13,7 @@
     --muted: #5d6b66;
     --line: #dde2dd;
     --accent: #0f6b57;
+    --on-accent: #ffffff;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
@@ -23,6 +24,7 @@
       --muted: #9fb0a9;
       --line: #313b37;
       --accent: #4fc3a6;
+      --on-accent: #0b1f19;
       color-scheme: dark;
     }
   }
@@ -45,11 +47,11 @@
   #map { height: 100%; width: 100%; }
   h1 { font-size: 1.05rem; margin: 0 0 14px; font-weight: 650; }
   label.field { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
-  input[type="search"] {
+  input[type="search"], input[type="password"] {
     width: 100%; padding: 10px 12px; font: inherit; color: var(--ink);
     background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
   }
-  input[type="search"]:focus-visible, button:focus-visible, input[type="checkbox"]:focus-visible {
+  input[type="search"]:focus-visible, input[type="password"]:focus-visible, button:focus-visible, input[type="checkbox"]:focus-visible {
     outline: 2px solid var(--accent); outline-offset: 2px;
   }
   .toggle { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: .95rem; }
@@ -64,6 +66,17 @@
   .zname { flex: 1; }
   .zcount { color: var(--muted); font-variant-numeric: tabular-nums; }
   .note { font-size: .8rem; color: var(--muted); margin-top: 18px; line-height: 1.45; }
+  details.imp { margin: 0 0 18px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+  details.imp summary { cursor: pointer; font-weight: 650; font-size: .95rem; }
+  details.imp label.field { margin-top: 12px; }
+  details.imp input[type="file"] { width: 100%; font-size: .85rem; color: var(--ink); }
+  details.imp button {
+    font: inherit; font-size: .9rem; padding: 9px 12px; margin: 8px 8px 0 0; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  details.imp button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  details.imp button:disabled { opacity: .55; }
+  .imp-status { font-size: .85rem; line-height: 1.45; margin: 10px 0 0; min-height: 1.2em; }
   .leaflet-popup-content { font-family: inherit; line-height: 1.4; }
   .leaflet-popup-content b { font-weight: 650; }
 
@@ -89,6 +102,19 @@
   <label class="toggle"><input id="showCust" type="checkbox" checked> Tampilkan Cust</label>
   <p id="count" aria-live="polite"></p>
 
+  <details class="imp">
+    <summary>Impor Cust dari spreadsheet</summary>
+    <label class="field" for="impFile">File .xlsx atau .csv dengan kolom Nama, No Telp, Alamat, dan (boleh kosong) Link Maps</label>
+    <input id="impFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
+    <button id="impGo" type="button" class="primary">Impor ke peta</button>
+    <label class="field" for="impToken">Token Mapbox (untuk mencari lokasi dari alamat)</label>
+    <input id="impToken" type="password" autocomplete="off" placeholder="pk...">
+    <button id="impSaveToken" type="button">Simpan token</button>
+    <p id="impStatus" class="imp-status" role="status" aria-live="polite"></p>
+    <button id="impClear" type="button">Hapus data impor</button>
+    <p class="note">Data impor hanya disimpan di HP ini dan tidak diunggah ke GitHub. Alamat dikirim ke Mapbox untuk dicari lokasinya, nomor telepon tidak.</p>
+  </details>
+
   <h2>Zona</h2>
   <ul id="zones"></ul>
 
@@ -100,6 +126,7 @@
 <div id="map" role="application" aria-label="Peta sebaran Cust per zona"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 // ---------------------------------------------------------------
 // PENGATURAN
@@ -221,7 +248,9 @@ function render(fit) {
       }).bindPopup(
         "<b>" + esc(c.name) + "</b><br>" + esc(c.phone) + "<br>" + esc(c.address) +
         "<br>Zona: " + esc((ZONES.find(z => z.id === c._zone) || {}).name || "di luar zona") +
-        (c._kec ? "<br>Kecamatan: " + esc(c._kec) : "")
+        (c._kec ? "<br>Kecamatan: " + esc(c._kec) : "") +
+        (c.src ? "<br>Posisi: " + esc(GEO_NOTE[c.src] || c.src) : "") +
+        '<br><a href="https://www.google.com/maps/search/?api=1&query=' + c.lat + "," + c.lng + '" target="_blank" rel="noopener">Buka di Google Maps</a>'
       ).addTo(custLayer);
     });
   }
@@ -256,12 +285,237 @@ function buildZoneList() {
   });
 }
 
+// ---- fungsi murni impor (tanpa DOM) ----
+const norm = s => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+function findHeader(rows) {
+  for (let i = 0; i < Math.min(rows.length, 20); i++) {
+    const h = rows[i].map(norm);
+    if (h.some(x => x.startsWith("nama")) && h.some(x => x.includes("alamat"))) return i;
+  }
+  return -1;
+}
+
+function mapCols(headerRow) {
+  const m = {};
+  headerRow.map(norm).forEach((x, i) => {
+    if (!x) return;
+    if (x.startsWith("nama") && m.nama === undefined) m.nama = i;
+    else if (/telp|telepon|\bhp\b|\bwa\b|phone|kontak/.test(x) && m.telp === undefined) m.telp = i;
+    else if (x.includes("alamat") && m.alamat === undefined) m.alamat = i;
+    else if (/^lat/.test(x) && m.lat === undefined) m.lat = i;
+    else if (/^(lng|lon|long)/.test(x) && m.lng === undefined) m.lng = i;
+    else if (/koordinat|coord/.test(x) && m.koord === undefined) m.koord = i;
+    else if (/link|maps|lokasi|\bmap\b/.test(x) && m.link === undefined) m.link = i;
+    else if (/jumlah|\bbox\b|\bpax\b/.test(x) && m.box === undefined) m.box = i;
+  });
+  return m;
+}
+
+function validCoord(lat, lng) {
+  return isFinite(lat) && isFinite(lng) && lat > -11.5 && lat < 6.5 && lng > 94 && lng < 141.5;
+}
+
+function coordsFromText(t) {
+  t = String(t == null ? "" : t);
+  try { t = decodeURIComponent(t); } catch (e) { /* biarkan apa adanya */ }
+  const pats = [
+    /@(-?\d{1,2}\.\d+),\s*(-?\d{2,3}\.\d+)/,
+    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{2,3}\.\d+)/,
+    /[?&](?:q|ll|query|destination|center|daddr)=\s*(-?\d{1,2}\.\d+)\s*,\s*(-?\d{2,3}\.\d+)/,
+    /(?:^|[\s\/])(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{2,3}\.\d{3,})(?=$|[\s\/?&])/
+  ];
+  for (const p of pats) {
+    const m = t.match(p);
+    if (m && validCoord(+m[1], +m[2])) return { lat: +m[1], lng: +m[2] };
+  }
+  return null;
+}
+
+function digits(s) { return String(s == null ? "" : s).replace(/\D+/g, ""); }
+
+function makeKey(c) {
+  const d = digits(c.phone);
+  if (d.length >= 9) return "t" + d.replace(/^62/, "0");
+  return "a" + norm(c.name).slice(0, 20) + "|" + norm(c.address).slice(0, 30);
+}
+
+// rows = hasil sheet_to_json(header:1). Mengembalikan daftar Cust mentah dari satu sheet.
+function parseRows(rows) {
+  const hi = findHeader(rows);
+  if (hi < 0) return null;
+  const col = mapCols(rows[hi]);
+  if (col.nama === undefined || col.alamat === undefined) return null;
+  const out = [];
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const name = String(r[col.nama] == null ? "" : r[col.nama]).trim();
+    const address = String(r[col.alamat] == null ? "" : r[col.alamat]).trim();
+    if (!name || !address) continue;
+    const phone = col.telp === undefined ? "" : String(r[col.telp] == null ? "" : r[col.telp]).trim();
+    let pos = null, src = "";
+    if (col.lat !== undefined && col.lng !== undefined) {
+      const lat = parseFloat(String(r[col.lat]).replace(",", ".")), lng = parseFloat(String(r[col.lng]).replace(",", "."));
+      if (validCoord(lat, lng)) { pos = { lat, lng }; src = "kolom"; }
+    }
+    if (!pos && col.koord !== undefined) {
+      const p = coordsFromText(r[col.koord]);
+      if (p) { pos = p; src = "kolom"; }
+    }
+    if (!pos && col.link !== undefined) {
+      const p = coordsFromText(r[col.link]);
+      if (p) { pos = p; src = "link"; }
+    }
+    let box = 1;
+    if (col.box !== undefined) { const b = parseFloat(r[col.box]); if (isFinite(b) && b > 0) box = b; }
+    const c = { name, phone, address, box, lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, src };
+    c.key = makeKey(c);
+    out.push(c);
+  }
+  return out;
+}
+
+// ---- penyimpanan di HP (localStorage), tidak ikut terunggah ke GitHub ----
+const STORE_KEY = "cust_v1", TOKEN_KEY = "mb_token", GEO_KEY = "geocache_v1";
+function lsGet(k, fallback) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+const loadStored = () => lsGet(STORE_KEY, []);
+
+function prepare(list) {
+  return list.filter(c => c.lat != null && c.lng != null).map(c => {
+    const loc = locate(c);
+    return Object.assign({}, c, { _zone: c.zone_id || loc.zone, _kec: loc.kec });
+  });
+}
+
+const GEO_NOTE = { link: "dari link Maps", kolom: "dari kolom koordinat", alamat: "perkiraan dari alamat" };
+
+// ---- pencarian koordinat dari alamat (Mapbox Geocoding) ----
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function geocode(addr, token) {
+  const cache = lsGet(GEO_KEY, {});
+  const key = norm(addr);
+  if (cache[key]) return cache[key];
+  let q = addr;
+  if (!/yogya|jogja|sleman|bantul|diy/i.test(addr)) q += ", Yogyakarta";
+  const url = "https://api.mapbox.com/search/geocode/v6/forward?q=" + encodeURIComponent(q) +
+    "&country=id&proximity=110.37,-7.78&bbox=110.0,-8.2,110.9,-7.4&limit=1&access_token=" + encodeURIComponent(token);
+  let r = await fetch(url);
+  if (r.status === 429) { await sleep(2500); r = await fetch(url); }
+  if (r.status === 401 || r.status === 403) throw new Error("TOKEN");
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json();
+  const f = j.features && j.features[0];
+  if (!f) return null;
+  const res = { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0] };
+  cache[key] = res;
+  lsSet(GEO_KEY, cache);
+  return res;
+}
+
+// ---- impor ----
+const ui = {
+  file: document.getElementById("impFile"),
+  go: document.getElementById("impGo"),
+  token: document.getElementById("impToken"),
+  saveToken: document.getElementById("impSaveToken"),
+  status: document.getElementById("impStatus"),
+  clear: document.getElementById("impClear")
+};
+ui.token.value = localStorage.getItem(TOKEN_KEY) || "";
+const say = t => { ui.status.textContent = t; };
+
+ui.saveToken.addEventListener("click", () => {
+  const t = ui.token.value.trim();
+  try { localStorage.setItem(TOKEN_KEY, t); say(t ? "Token tersimpan di HP ini." : "Token dihapus."); } catch (e) { say("Token gagal disimpan."); }
+});
+
+ui.clear.addEventListener("click", () => {
+  if (!confirm("Hapus semua data Cust impor dari HP ini? Data di spreadsheet asli tidak terpengaruh.")) return;
+  try { localStorage.removeItem(STORE_KEY); } catch (e) { /* abaikan */ }
+  CUSTOMERS = prepare(SAMPLE_CUSTOMERS);
+  render(false);
+  say("Data impor dihapus. Peta kembali memakai data contoh.");
+});
+
+ui.go.addEventListener("click", async () => {
+  const file = ui.file.files && ui.file.files[0];
+  if (!file) { say("Pilih file spreadsheet (.xlsx atau .csv) dulu."); return; }
+  if (typeof XLSX === "undefined") { say("Pembaca spreadsheet belum termuat. Periksa koneksi lalu muat ulang halaman."); return; }
+  ui.go.disabled = true;
+  try {
+    say("Membaca file...");
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    let raw = [];
+    wb.SheetNames.forEach(n => {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true });
+      const parsed = parseRows(rows);
+      if (parsed) raw = raw.concat(parsed);
+    });
+    if (!raw.length) { say("Tidak ada Cust terbaca. Pastikan ada baris judul dengan kolom Nama dan Alamat."); return; }
+
+    // gabung: satu Cust satu baris (kunci = nomor telepon, atau nama + alamat)
+    const existing = loadStored();
+    const byKey = new Map(existing.map(c => [c.key, c]));
+    let added = 0, updated = 0;
+    const todo = [];
+    raw.forEach(c => {
+      const old = byKey.get(c.key);
+      if (old) {
+        const sameAddr = norm(old.address) === norm(c.address);
+        const merged = Object.assign({}, old, { name: c.name, phone: c.phone, address: c.address, box: c.box });
+        if (c.lat != null) { merged.lat = c.lat; merged.lng = c.lng; merged.src = c.src; }
+        else if (!sameAddr) { merged.lat = null; merged.lng = null; merged.src = ""; }
+        byKey.set(c.key, merged);
+        updated++;
+      } else { byKey.set(c.key, c); added++; }
+    });
+    const all = Array.from(byKey.values());
+    all.forEach(c => { if (c.lat == null) todo.push(c); });
+
+    // cari koordinat dari alamat untuk yang belum punya
+    const token = (localStorage.getItem(TOKEN_KEY) || ui.token.value || "").trim();
+    let found = 0, missing = [], needToken = false;
+    if (todo.length && !token) needToken = true;
+    else {
+      for (let i = 0; i < todo.length; i++) {
+        say("Mencari lokasi alamat " + (i + 1) + " dari " + todo.length + "...");
+        try {
+          const g = await geocode(todo[i].address, token);
+          if (g) { todo[i].lat = g.lat; todo[i].lng = g.lng; todo[i].src = "alamat"; found++; }
+          else missing.push(todo[i].name);
+        } catch (e) {
+          if (e.message === "TOKEN") { say("Token Mapbox ditolak. Periksa token dan pembatasan URL-nya."); return; }
+          missing.push(todo[i].name);
+        }
+        await sleep(120);
+      }
+    }
+    if (!lsSet(STORE_KEY, all)) { say("Data gagal disimpan di HP (penyimpanan penuh atau diblokir)."); return; }
+    CUSTOMERS = prepare(all);
+    render(false);
+    const pts = CUSTOMERS.map(c => [c.lat, c.lng]);
+    if (pts.length) map.fitBounds(L.latLngBounds(pts), { maxZoom: 14, padding: [40, 40] });
+
+    let msg = "Selesai: " + added + " Cust baru, " + updated + " diperbarui, " + CUSTOMERS.length + " tampil di peta.";
+    if (found) msg += " " + found + " lokasi dicari dari alamat (perkiraan).";
+    if (needToken) msg += " " + todo.length + " alamat belum punya titik karena token Mapbox belum diisi.";
+    if (missing.length) msg += " Tidak ketemu: " + missing.slice(0, 8).join(", ") + (missing.length > 8 ? " dan " + (missing.length - 8) + " lainnya" : "") + ".";
+    say(msg);
+  } catch (e) {
+    say("Gagal impor: " + e.message);
+  } finally {
+    ui.go.disabled = false;
+  }
+});
+
 els.q.addEventListener("input", () => render(true));
 els.show.addEventListener("change", () => render(false));
 
 loadData().then(d => {
   ZONES = d.zones;
-  CUSTOMERS = d.customers.map(c => { const loc = locate(c); return Object.assign({}, c, { _zone: c.zone_id || loc.zone, _kec: loc.kec }); });
+  const stored = CONFIG.supabaseUrl ? [] : loadStored();
+  CUSTOMERS = prepare(stored.length ? stored : d.customers);
   drawZones();
   buildZoneList();
   render(false);
