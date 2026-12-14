@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Peta Cust dan Zona</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+  :root {
+    --bg: #f6f7f4;
+    --panel: #ffffff;
+    --ink: #1c2321;
+    --muted: #5d6b66;
+    --line: #dde2dd;
+    --accent: #0f6b57;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151a18;
+      --panel: #1e2522;
+      --ink: #eef2ef;
+      --muted: #9fb0a9;
+      --line: #313b37;
+      --accent: #4fc3a6;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    display: grid;
+    grid-template-columns: 340px 1fr;
+  }
+  #panel {
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 16px;
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    overflow-y: auto;
+  }
+  #map { height: 100%; width: 100%; }
+  h1 { font-size: 1.05rem; margin: 0 0 14px; font-weight: 650; }
+  label.field { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+  input[type="search"] {
+    width: 100%; padding: 10px 12px; font: inherit; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  }
+  input[type="search"]:focus-visible, button:focus-visible, input[type="checkbox"]:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  .toggle { display: flex; align-items: center; gap: 8px; margin: 14px 0 6px; font-size: .95rem; }
+  #count { font-size: .85rem; color: var(--muted); margin: 0 0 16px; }
+  h2 { font-size: .9rem; margin: 0 0 8px; font-weight: 650; }
+  ul#zones { list-style: none; margin: 0; padding: 0; }
+  ul#zones li {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 0; border-top: 1px solid var(--line); font-size: .95rem;
+  }
+  .swatch { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+  .zname { flex: 1; }
+  .zcount { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .note { font-size: .8rem; color: var(--muted); margin-top: 18px; line-height: 1.45; }
+  .leaflet-popup-content { font-family: inherit; line-height: 1.4; }
+  .leaflet-popup-content b { font-weight: 650; }
+
+  /* HP: panel pindah ke bawah peta */
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+    #panel {
+      grid-row: 2; border-right: 0; border-top: 1px solid var(--line);
+      max-height: 44vh; padding-top: 12px;
+      padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+    #map { grid-row: 1; }
+  }
+</style>
+</head>
+<body>
+<aside id="panel">
+  <h1>Peta Cust dan Zona</h1>
+
+  <label class="field" for="q">Cari nama, telepon, atau alamat</label>
+  <input id="q" type="search" placeholder="Contoh: Cust 05 atau 0812" autocomplete="off">
+
+  <label class="toggle"><input id="showCust" type="checkbox" checked> Tampilkan Cust</label>
+  <p id="count" aria-live="polite"></p>
+
+  <h2>Zona</h2>
+  <ul id="zones"></ul>
+
+  <p class="note">
+    Data di halaman ini hanya contoh (nama, nomor telepon, dan batas zona fiktif).
+    Ganti dengan data asli lewat pengaturan CONFIG di bawah.
+  </p>
+</aside>
+<div id="map" role="application" aria-label="Peta sebaran Cust per zona"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+// ---------------------------------------------------------------
+// PENGATURAN
+// Kosongkan supabaseUrl untuk memakai data contoh.
+// Untuk data asli: isi URL proyek Supabase dan anon key, lalu pastikan
+// schema.sql sudah dijalankan (view customer_map dan zone_map).
+// ---------------------------------------------------------------
+const CONFIG = {
+  supabaseUrl: "",      // contoh: "https://xxxx.supabase.co"
+  supabaseAnonKey: "",  // anon key proyek
+  center: [-7.77, 110.37],
+  zoom: 11
+};
+
+// ---------------------------------------------------------------
+// DATA CONTOH (kotak kasar, bukan batas wilayah resmi)
+// ---------------------------------------------------------------
+const rect = (w, s, e, n) => [[[w, n], [e, n], [e, s], [w, s], [w, n]]];
+const SAMPLE_ZONES = [
+  { id: "utara", name: "Sleman Utara",   color: "#2f7d5b", geojson: { type: "Polygon", coordinates: rect(110.28, -7.745, 110.47, -7.68) } },
+  { id: "barat", name: "Sleman Barat",   color: "#d98f1e", geojson: { type: "Polygon", coordinates: rect(110.28, -7.80, 110.35, -7.745) } },
+  { id: "kota",  name: "Kota Yogyakarta", color: "#2b6cb0", geojson: { type: "Polygon", coordinates: rect(110.35, -7.80, 110.395, -7.745) } },
+  { id: "timur", name: "Sleman Timur",   color: "#8e44ad", geojson: { type: "Polygon", coordinates: rect(110.395, -7.80, 110.47, -7.745) } },
+  { id: "bantul", name: "Bantul",        color: "#c0562f", geojson: { type: "Polygon", coordinates: rect(110.28, -7.87, 110.47, -7.80) } }
+];
+const SAMPLE_POINTS = [
+  [110.3666, -7.7369], [110.3618, -7.7613], [110.3828, -7.7582], [110.3824, -7.7926],
+  [110.3827, -7.8222], [110.3718, -7.8123], [110.3433, -7.7827], [110.3992, -7.7153],
+  [110.4035, -7.7317], [110.4439, -7.7497], [110.4006, -7.8024], [110.3953, -7.7711],
+  [110.3365, -7.7835], [110.3125, -7.8387], [110.3015, -7.7396], [110.4029, -7.6991]
+];
+const SAMPLE_CUSTOMERS = SAMPLE_POINTS.map((p, i) => {
+  const n = String(i + 1).padStart(2, "0");
+  return { id: "c" + n, name: "Cust " + n, phone: "0812-0000-00" + n,
+           address: "Alamat contoh " + n, lng: p[0], lat: p[1], box: 1 };
+});
+
+// ---------------------------------------------------------------
+// MEMUAT DATA
+// ---------------------------------------------------------------
+async function loadData() {
+  if (!CONFIG.supabaseUrl) return { zones: SAMPLE_ZONES, customers: SAMPLE_CUSTOMERS };
+  const headers = { apikey: CONFIG.supabaseAnonKey, Authorization: "Bearer " + CONFIG.supabaseAnonKey };
+  const get = async (view) => {
+    const r = await fetch(CONFIG.supabaseUrl + "/rest/v1/" + view + "?select=*", { headers });
+    if (!r.ok) throw new Error("Gagal memuat " + view + " (" + r.status + ")");
+    return r.json();
+  };
+  const [zones, customers] = await Promise.all([get("zone_map"), get("customer_map")]);
+  return { zones, customers };
+}
+
+// Titik di dalam poligon (ray casting), dipakai untuk data contoh
+function inRing(pt, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < ((xj - xi) * (pt[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function zoneOf(c, zones) {
+  if (c.zone_id) return c.zone_id;
+  for (const z of zones) {
+    const g = z.geojson;
+    const polys = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
+    if (polys.some(p => inRing([c.lng, c.lat], p[0]))) return z.id;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------
+// PETA
+// ---------------------------------------------------------------
+const map = L.map("map").setView(CONFIG.center, CONFIG.zoom);
+// Untuk produksi, ganti ke penyedia tile berkunci (misalnya Mapbox). Tile OSM hanya untuk uji coba.
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+}).addTo(map);
+
+const els = {
+  q: document.getElementById("q"),
+  show: document.getElementById("showCust"),
+  count: document.getElementById("count"),
+  zones: document.getElementById("zones")
+};
+let ZONES = [], CUSTOMERS = [];
+const zoneLayers = new Map();
+const custLayer = L.layerGroup().addTo(map);
+const hiddenZones = new Set();
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function drawZones() {
+  ZONES.forEach(z => {
+    const layer = L.geoJSON(z.geojson, {
+      style: { color: z.color, weight: 2, fillColor: z.color, fillOpacity: 0.16 }
+    }).bindTooltip(z.name, { sticky: true });
+    layer.addTo(map);
+    zoneLayers.set(z.id, layer);
+  });
+}
+
+function filtered() {
+  const q = els.q.value.trim().toLowerCase();
+  return CUSTOMERS.filter(c => {
+    if (hiddenZones.has(c._zone)) return false;
+    if (!q) return true;
+    return [c.name, c.phone, c.address].some(v => String(v || "").toLowerCase().includes(q));
+  });
+}
+
+function render(fit) {
+  custLayer.clearLayers();
+  const list = filtered();
+  const colorOf = id => (ZONES.find(z => z.id === id) || {}).color || "#1d4ed8";
+  if (els.show.checked) {
+    list.forEach(c => {
+      L.circleMarker([c.lat, c.lng], {
+        radius: 7, weight: 2, color: "#ffffff", fillColor: colorOf(c._zone), fillOpacity: 1
+      }).bindPopup(
+        "<b>" + esc(c.name) + "</b><br>" + esc(c.phone) + "<br>" + esc(c.address) +
+        "<br>Zona: " + esc((ZONES.find(z => z.id === c._zone) || {}).name || "di luar zona")
+      ).addTo(custLayer);
+    });
+  }
+  els.count.textContent = list.length + " dari " + CUSTOMERS.length + " Cust" +
+    (els.show.checked ? "" : " (titik disembunyikan)");
+  ZONES.forEach(z => {
+    const n = list.filter(c => c._zone === z.id).length;
+    const el = document.querySelector('[data-count="' + z.id + '"]');
+    if (el) el.textContent = n;
+  });
+  if (fit && els.show.checked && list.length && els.q.value.trim()) {
+    map.fitBounds(L.latLngBounds(list.map(c => [c.lat, c.lng])), { maxZoom: 15, padding: [40, 40] });
+  }
+}
+
+function buildZoneList() {
+  els.zones.innerHTML = "";
+  ZONES.forEach(z => {
+    const li = document.createElement("li");
+    li.innerHTML =
+      '<input type="checkbox" checked aria-label="Tampilkan zona ' + esc(z.name) + '">' +
+      '<span class="swatch" style="background:' + esc(z.color) + '"></span>' +
+      '<span class="zname">' + esc(z.name) + '</span>' +
+      '<span class="zcount" data-count="' + esc(z.id) + '">0</span>';
+    li.querySelector("input").addEventListener("change", e => {
+      const layer = zoneLayers.get(z.id);
+      if (e.target.checked) { hiddenZones.delete(z.id); layer.addTo(map); }
+      else { hiddenZones.add(z.id); map.removeLayer(layer); }
+      render(false);
+    });
+    els.zones.appendChild(li);
+  });
+}
+
+els.q.addEventListener("input", () => render(true));
+els.show.addEventListener("change", () => render(false));
+
+loadData().then(d => {
+  ZONES = d.zones;
+  CUSTOMERS = d.customers.map(c => Object.assign({}, c, { _zone: zoneOf(c, d.zones) }));
+  drawZones();
+  buildZoneList();
+  render(false);
+}).catch(err => {
+  els.count.textContent = "Data gagal dimuat: " + err.message + ". Periksa CONFIG dan koneksi.";
+});
+</script>
+</body>
+</html>
