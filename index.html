@@ -93,16 +93,26 @@
   h2.gap { margin-top: 24px; }
   ul#zones li small { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
   .zcount { text-align: right; font-size: .85rem; }
-  ul#kurirRows { list-style: none; margin: 0 0 6px; padding: 0; }
-  ul#kurirRows li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
-  ul#kurirRows input[type="text"] {
+  select#sesi {
+    width: 100%; padding: 10px 12px; font: inherit; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  }
+  select#sesi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ul#kurirRows { list-style: none; margin: 8px 0 6px; padding: 0; }
+  ul#kurirRows li { padding: 8px 0 10px; border-top: 1px solid var(--line); }
+  .krow { display: flex; align-items: center; gap: 10px; }
+  .krow input[type="text"] {
     flex: 1; padding: 9px 12px; font: inherit; color: var(--ink);
     background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
   }
-  ul#kurirRows input[type="text"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .krow input[type="text"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .krow2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .krow2 .btn { margin: 8px 0 0; }
+  .hstat { font-size: .8rem; color: var(--muted); margin-top: 8px; }
   .btn {
     font: inherit; font-size: .9rem; padding: 9px 12px; margin: 8px 8px 0 0; border-radius: 8px;
     border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer;
+    display: inline-block; text-decoration: none;
   }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .btn:disabled { opacity: .55; cursor: default; }
@@ -113,6 +123,10 @@
   .kblock h3 { font-size: .95rem; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .kblock h3 small { color: var(--muted); font-weight: 400; font-size: .8rem; }
   .kblock ol { margin: 6px 0 4px; padding-left: 22px; font-size: .85rem; line-height: 1.5; }
+  .pin { background: none; border: 0; }
+  .pin-dapur { display: block; background: #222; color: #fff; font: 600 11px system-ui, sans-serif; padding: 3px 8px; border-radius: 11px; text-align: center; }
+  .pin-home { display: block; color: #111; font: 600 11px system-ui, sans-serif; padding: 3px 6px; border-radius: 11px; border: 2px solid #222; text-align: center; }
+  .pin-num { display: flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; color: #111; font: 700 11px system-ui, sans-serif; border: 2px solid #222; }
 </style>
 </head>
 <body>
@@ -127,7 +141,7 @@
 
   <details class="imp">
     <summary>Impor Cust dari spreadsheet</summary>
-    <label class="field" for="impFile">File .xlsx atau .csv dengan kolom Nama, No Telp, Alamat, dan (boleh kosong) Link Maps</label>
+    <label class="field" for="impFile">File .xlsx atau .csv dengan kolom Nama, No Telp, Alamat, dan (boleh kosong) Link Maps. Kolom L dan D, atau tab bernama Lunch dan Dinner, dibaca sebagai sesi.</label>
     <input id="impFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
     <button id="impGo" type="button" class="primary">Impor ke peta</button>
     <label class="field" for="impToken">Token Mapbox (untuk mencari lokasi dari alamat)</label>
@@ -135,7 +149,7 @@
     <button id="impSaveToken" type="button">Simpan token</button>
     <p id="impStatus" class="imp-status" role="status" aria-live="polite"></p>
     <button id="impClear" type="button">Hapus data impor</button>
-    <p class="note">Data impor hanya disimpan di HP ini dan tidak diunggah ke GitHub. Alamat dikirim ke Mapbox untuk dicari lokasinya, nomor telepon tidak.</p>
+    <p class="note">Impor menggantikan daftar sebelumnya (daftar harian). Data hanya disimpan di HP ini dan tidak diunggah ke GitHub. Alamat dikirim ke Mapbox untuk dicari lokasinya, nomor telepon tidak.</p>
   </details>
 
   <h2>Zona</h2>
@@ -144,10 +158,24 @@
   <button id="zReset" type="button" class="btn">Kembalikan zona bawaan</button>
 
   <h2 class="gap">Pembagian kurir</h2>
-  <p class="note" style="margin-top:0">Satu zona dibawa satu kurir. Isi nama kurir bila perlu, lalu ketuk tombol di bawah.</p>
+  <label class="field" for="sesi">Sesi</label>
+  <select id="sesi">
+    <option value="all">Semua sesi</option>
+    <option value="L" selected>Lunch</option>
+    <option value="D">Dinner</option>
+  </select>
+  <p class="note">Satu zona dibawa satu kurir. Isi nama kurir, dan atur rumahnya dengan mengetuk peta di dekat rumah (cukup perkiraan, tersimpan di HP ini).</p>
   <ul id="kurirRows"></ul>
   <button id="kBagi" type="button" class="btn primary">Bagi Cust ke kurir</button>
   <div id="kHasil" aria-live="polite"></div>
+
+  <h2 class="gap">Rute antar</h2>
+  <p class="note" style="margin-top:0">Rute berangkat dari dapur dan berakhir di Cust yang paling dekat dengan rumah kurir, dihitung per sesi.</p>
+  <label class="toggle"><input id="rLast" type="checkbox" checked> Titik terakhir = Cust terdekat dari rumah kurir</label>
+  <label class="toggle"><input id="rMb" type="checkbox"> Pakai jarak jalan Mapbox (memakai kuota token)</label>
+  <button id="rGo" type="button" class="btn primary">Hitung rute</button>
+  <button id="rClear" type="button" class="btn">Hapus rute dari peta</button>
+  <div id="rHasil" aria-live="polite"></div>
 
   <p class="note">
     Batas zona memakai batas kecamatan (Kemendagri 2020). Nama dan nomor telepon Cust di halaman ini masih contoh fiktif sampai kamu mengimpor data sendiri.
@@ -166,7 +194,8 @@ const CONFIG = {
   supabaseUrl: "",      // contoh: "https://xxxx.supabase.co"
   supabaseAnonKey: "",
   center: [-7.80, 110.36],
-  zoom: 10
+  zoom: 10,
+  dapur: { name: "Dapur Saffa Catering", lat: -7.7164468, lng: 110.3680432 }
 };
 
 // ---------------------------------------------------------------
@@ -217,6 +246,8 @@ function mapCols(headerRow) {
     else if (/koordinat|coord/.test(x) && m.koord === undefined) m.koord = i;
     else if (/link|maps|lokasi|\bmap\b/.test(x) && m.link === undefined) m.link = i;
     else if (/jumlah|\bbox\b|\bpax\b/.test(x) && m.box === undefined) m.box = i;
+    else if ((x === "l" || x === "lunch") && m.l === undefined) m.l = i;
+    else if ((x === "d" || x === "dinner") && m.d === undefined) m.d = i;
   });
   return m;
 }
@@ -250,7 +281,7 @@ function makeKey(c) {
 }
 
 // rows = hasil sheet_to_json(header:1). Mengembalikan daftar Cust mentah dari satu sheet.
-function parseRows(rows) {
+function parseRows(rows, sheetName) {
   const hi = findHeader(rows);
   if (hi < 0) return null;
   const col = mapCols(rows[hi]);
@@ -277,7 +308,22 @@ function parseRows(rows) {
     }
     let box = 1;
     if (col.box !== undefined) { const b = parseFloat(r[col.box]); if (isFinite(b) && b > 0) box = b; }
-    const c = { name, phone, address, box, lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, src };
+    // sesi: dari kolom L dan D, atau dari nama sheet (Lunch / Dinner)
+    const num = v => { const n = parseFloat(String(v).replace(",", ".")); return isFinite(n) && n > 0 ? n : 0; };
+    let s = {};
+    if (col.l !== undefined || col.d !== undefined) {
+      const l = col.l !== undefined ? num(r[col.l]) : 0, d = col.d !== undefined ? num(r[col.d]) : 0;
+      if (!l && !d) continue;
+      if (l) s.L = l;
+      if (d) s.D = d;
+      box = l + d;
+    } else {
+      const sn = String(sheetName || "");
+      const isL = /lunch|siang/i.test(sn), isD = /dinner|malam/i.test(sn);
+      if (isL && !isD) s = { L: box };
+      else if (isD && !isL) s = { D: box };
+    }
+    const c = { name, phone, address, box, s, lat: pos ? pos.lat : null, lng: pos ? pos.lng : null, src };
     c.key = makeKey(c);
     out.push(c);
   }
@@ -287,7 +333,7 @@ function parseRows(rows) {
 
 // ---- penyimpanan di HP (localStorage), tidak ikut terunggah ke GitHub ----
 const STORE_KEY = "cust_v1", TOKEN_KEY = "mb_token", GEO_KEY = "geocache_v1";
-const ZONEMAP_KEY = "zonemap_v1", KURIR_KEY = "kurir_v1";
+const ZONEMAP_KEY = "zonemap_v1", KURIR_KEY = "kurir_v1", HOME_KEY = "home_v1";
 function lsGet(k, fallback) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; } }
 function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const loadStored = () => lsGet(STORE_KEY, []);
@@ -375,7 +421,7 @@ function drawKecamatan() {
   KECAMATAN.forEach(k => {
     const layer = L.geoJSON(k.geojson, { style: kecStyle(k) });
     layer.bindTooltip(k.name, { sticky: true });
-    layer.on("click", e => showKecPopup(k, e.latlng));
+    layer.on("click", e => { if (!pickHomeFor) showKecPopup(k, e.latlng); });
     layer.addTo(map);
     kecLayers.set(k.id, layer);
   });
@@ -397,12 +443,14 @@ function setKecZone(id, zone) {
   syncKecLayers();
   render(false);
   clearKurirResult();
+  clearRoute();
 }
 
 function filtered() {
   const q = els.q.value.trim().toLowerCase();
   return CUSTOMERS.filter(c => {
     if (hiddenZones.has(c._zone)) return false;
+    if (!inSession(c)) return false;
     if (!q) return true;
     return [c.name, c.phone, c.address].some(v => String(v || "").toLowerCase().includes(q));
   });
@@ -422,6 +470,7 @@ function render(fit) {
         "<br>Zona: " + esc(zoneLabel(c._zone)) +
         (z ? "<br>Kurir: " + esc(kurirName(z.id)) : "") +
         (c._kec ? "<br>Kecamatan: " + esc(c._kec) : "") +
+        (hasSess(c) ? "<br>Sesi: " + esc(Object.keys(c.s).map(k => (SESS_LABEL[k] || k) + " " + c.s[k] + " box").join(", ")) : "") +
         (c.src ? "<br>Posisi: " + esc(GEO_NOTE[c.src] || c.src) : "") +
         '<br><a href="https://www.google.com/maps/search/?api=1&query=' + c.lat + "," + c.lng + '" target="_blank" rel="noopener">Buka di Google Maps</a>'
       ).addTo(custLayer);
@@ -431,7 +480,7 @@ function render(fit) {
     (els.show.checked ? "" : " (titik disembunyikan)");
   ZONE_DEFS.forEach(z => {
     const inZone = list.filter(c => c._zone === z.id);
-    const n = inZone.length, b = inZone.reduce((s, c) => s + (Number(c.box) || 1), 0);
+    const n = inZone.length, b = boxSum(inZone);
     const el = document.querySelector('[data-count="' + z.id + '"]');
     if (el) el.textContent = n + " Cust, " + b + " box";
   });
@@ -463,7 +512,7 @@ document.getElementById("zReset").addEventListener("click", () => {
   overrides = {};
   lsSet(ZONEMAP_KEY, overrides);
   CUSTOMERS.forEach(c => { c._zone = c._kecId ? zoneOfKec(c._kecId) : null; });
-  syncKecLayers(); render(false); clearKurirResult();
+  syncKecLayers(); render(false); clearKurirResult(); clearRoute();
 });
 
 // ---------------------------------------------------------------
@@ -482,16 +531,22 @@ function buildKurirRows() {
   ZONE_DEFS.forEach((z, i) => {
     const li = document.createElement("li");
     li.innerHTML =
-      '<span class="swatch" style="background:' + esc(z.color) + '"></span>' +
-      '<input type="text" maxlength="40" placeholder="Kurir ' + (i + 1) + '" aria-label="Nama kurir zona ' + esc(z.name) + '">';
+      '<div class="krow"><span class="swatch" style="background:' + esc(z.color) + '"></span>' +
+      '<input type="text" maxlength="40" placeholder="Kurir ' + (i + 1) + '" aria-label="Nama kurir zona ' + esc(z.name) + '"></div>' +
+      '<div class="krow2"><button type="button" class="btn" data-homeset="' + esc(z.id) + '">Atur rumah</button>' +
+      '<button type="button" class="btn" data-homedel="' + esc(z.id) + '">Hapus</button>' +
+      '<span class="hstat" data-home="' + esc(z.id) + '"></span></div>';
     const inp = li.querySelector("input");
     inp.value = names[z.id] || "";
     inp.addEventListener("change", () => {
       const cur = lsGet(KURIR_KEY, {}); cur[z.id] = inp.value.trim(); lsSet(KURIR_KEY, cur);
-      clearKurirResult(); render(false);
+      clearKurirResult(); clearRoute(); drawHomes(); render(false);
     });
+    li.querySelector("[data-homeset]").addEventListener("click", () => startPickHome(z.id));
+    li.querySelector("[data-homedel]").addEventListener("click", () => delHome(z.id));
     ul.appendChild(li);
   });
+  refreshHomeRows();
 }
 
 function clearKurirResult() { document.getElementById("kHasil").innerHTML = ""; }
@@ -501,12 +556,18 @@ function groupByZone() {
   const g = new Map();
   ZONE_DEFS.forEach(z => g.set(z.id, []));
   g.set("_none", []);
-  CUSTOMERS.forEach(c => g.get(c._zone && g.has(c._zone) ? c._zone : "_none").push(c));
+  CUSTOMERS.filter(c => inSession(c)).forEach(c => g.get(c._zone && g.has(c._zone) ? c._zone : "_none").push(c));
   g.forEach(l => l.sort((a, b) => sortKey(a).localeCompare(sortKey(b))));
   return g;
 }
 const mapsLink = c => "https://www.google.com/maps/search/?api=1&query=" + c.lat + "," + c.lng;
-const boxSum = l => l.reduce((s, c) => s + (Number(c.box) || 1), 0);
+const currentSess = () => document.getElementById("sesi").value;
+const SESS_LABEL = { all: "Semua sesi", L: "Lunch", D: "Dinner" };
+const currentSessLabel = () => SESS_LABEL[currentSess()];
+const hasSess = c => !!(c.s && Object.keys(c.s).length);
+function inSession(c, sess) { sess = sess || currentSess(); return sess === "all" || !hasSess(c) || c.s[sess] > 0; }
+function boxFor(c, sess) { sess = sess || currentSess(); if (sess === "all" || !hasSess(c)) return Number(c.box) || 1; return Number(c.s[sess]) || 0; }
+const boxSum = l => l.reduce((s, c) => s + boxFor(c), 0);
 
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; }
@@ -522,9 +583,9 @@ async function copyText(t) {
 }
 
 function listText(title, list) {
-  const lines = [title + " (" + list.length + " Cust, " + boxSum(list) + " box)"];
+  const lines = [title + " - " + currentSessLabel() + " (" + list.length + " Cust, " + boxSum(list) + " box)"];
   list.forEach((c, i) => {
-    lines.push((i + 1) + ". " + c.name + " (" + (Number(c.box) || 1) + " box)" + (c.phone ? " | " + c.phone : ""));
+    lines.push((i + 1) + ". " + c.name + " (" + boxFor(c) + " box)" + (c.phone ? " | " + c.phone : ""));
     lines.push("   " + c.address + (c._kec ? " [" + c._kec + "]" : ""));
     lines.push("   Peta: " + mapsLink(c));
   });
@@ -536,7 +597,7 @@ function downloadCsv(groups) {
   const rows = [["Kurir", "Zona", "Nama", "Telepon", "Alamat", "Kecamatan", "Box", "Lat", "Lng", "Link Maps"]];
   groups.forEach((list, zid) => list.forEach(c => rows.push([
     zid === "_none" ? "Tanpa zona" : kurirName(zid), zid === "_none" ? "di luar zona" : (zoneDef(zid) || {}).name,
-    c.name, c.phone, c.address, c._kec || "", c.box || 1, c.lat, c.lng, mapsLink(c)])));
+    c.name, c.phone, c.address, c._kec || "", boxFor(c), c.lat, c.lng, mapsLink(c)])));
   const blob = new Blob(["\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "pembagian-kurir.csv";
@@ -549,8 +610,9 @@ function bagiKurir() {
   out.innerHTML = "";
   if (!CUSTOMERS.length) { out.innerHTML = '<p class="imp-status">Belum ada Cust di peta. Impor spreadsheet dulu.</p>'; return; }
   const groups = groupByZone();
+  const inS = CUSTOMERS.filter(c => inSession(c));
   const head = document.createElement("div");
-  head.innerHTML = '<p class="imp-status">' + CUSTOMERS.length + ' Cust, ' + boxSum(CUSTOMERS) + ' box dibagi ke ' + ZONE_DEFS.length + ' kurir.</p>';
+  head.innerHTML = '<p class="imp-status">' + currentSessLabel() + ': ' + inS.length + ' Cust, ' + boxSum(inS) + ' box dibagi ke ' + ZONE_DEFS.length + ' kurir.</p>';
   const csvBtn = document.createElement("button");
   csvBtn.type = "button"; csvBtn.className = "btn"; csvBtn.textContent = "Unduh CSV semua";
   csvBtn.addEventListener("click", () => downloadCsv(groups));
@@ -569,7 +631,7 @@ function bagiKurir() {
       const ol = document.createElement("ol");
       list.forEach(c => {
         const li = document.createElement("li");
-        li.textContent = c.name + " (" + (Number(c.box) || 1) + " box)" + (c._kec ? " - " + c._kec : "");
+        li.textContent = c.name + " (" + boxFor(c) + " box)" + (c._kec ? " - " + c._kec : "");
         ol.appendChild(li);
       });
       div.appendChild(ol);
@@ -588,6 +650,298 @@ function bagiKurir() {
   });
 }
 document.getElementById("kBagi").addEventListener("click", bagiKurir);
+
+// ---------------------------------------------------------------
+// RUTE ANTAR: berangkat dari dapur, berakhir di Cust yang paling dekat rumah kurir
+// ---------------------------------------------------------------
+const homeLayer = L.layerGroup().addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+let homes = lsGet(HOME_KEY, {});
+let pickHomeFor = null;
+
+function drawHomes() {
+  homeLayer.clearLayers();
+  L.marker([CONFIG.dapur.lat, CONFIG.dapur.lng], {
+    icon: L.divIcon({ className: "pin", html: '<span class="pin-dapur">Dapur</span>', iconSize: [48, 22], iconAnchor: [24, 11] }),
+    zIndexOffset: 500
+  }).bindTooltip(CONFIG.dapur.name).addTo(homeLayer);
+  ZONE_DEFS.forEach(z => {
+    const h = homes[z.id];
+    if (!h) return;
+    L.marker([h.lat, h.lng], {
+      icon: L.divIcon({ className: "pin", html: '<span class="pin-home" style="background:' + z.color + '">Rumah</span>', iconSize: [52, 22], iconAnchor: [26, 11] }),
+      zIndexOffset: 400
+    }).bindTooltip("Rumah " + kurirName(z.id)).addTo(homeLayer);
+  });
+}
+
+function refreshHomeRows() {
+  ZONE_DEFS.forEach(z => {
+    const st = document.querySelector('[data-home="' + z.id + '"]');
+    const del = document.querySelector('[data-homedel="' + z.id + '"]');
+    if (st) st.textContent = pickHomeFor === z.id ? "Ketuk peta di dekat rumahnya..." : (homes[z.id] ? "Rumah sudah diatur" : "Rumah belum diatur");
+    if (del) del.disabled = !homes[z.id];
+  });
+}
+function startPickHome(zid) {
+  pickHomeFor = zid;
+  map.getContainer().style.cursor = "crosshair";
+  map.closePopup();
+  refreshHomeRows();
+}
+map.on("click", e => {
+  if (!pickHomeFor) return;
+  homes[pickHomeFor] = { lat: +e.latlng.lat.toFixed(5), lng: +e.latlng.lng.toFixed(5) };
+  lsSet(HOME_KEY, homes);
+  pickHomeFor = null;
+  map.getContainer().style.cursor = "";
+  drawHomes(); refreshHomeRows(); clearRoute();
+});
+function delHome(zid) {
+  delete homes[zid]; lsSet(HOME_KEY, homes);
+  if (pickHomeFor === zid) { pickHomeFor = null; map.getContainer().style.cursor = ""; }
+  drawHomes(); refreshHomeRows(); clearRoute();
+}
+
+function clearRoute() { routeLayer.clearLayers(); document.getElementById("rHasil").innerHTML = ""; }
+
+// ---- jarak antar titik ----
+function hav(a, b) {
+  const R = 6371, rad = x => x * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const MATRIX_KEY = "matrix_v1";
+const pairKey = (a, b) => a.lng.toFixed(4) + "," + a.lat.toFixed(4) + ">" + b.lng.toFixed(4) + "," + b.lat.toFixed(4);
+
+async function mapboxMatrix(nodes, token) {
+  const cache = lsGet(MATRIX_KEY, {});
+  const n = nodes.length;
+  const dur = [], dist = [];
+  let all = true;
+  for (let i = 0; i < n && all; i++) {
+    dur.push([]); dist.push([]);
+    for (let j = 0; j < n; j++) {
+      if (i === j) { dur[i][j] = 0; dist[i][j] = 0; continue; }
+      const v = cache[pairKey(nodes[i], nodes[j])];
+      if (!v) { all = false; break; }
+      dur[i][j] = v[0]; dist[i][j] = v[1];
+    }
+  }
+  if (all) return { dur, dist };
+  const coords = nodes.map(p => p.lng.toFixed(5) + "," + p.lat.toFixed(5)).join(";");
+  const url = "https://api.mapbox.com/directions-matrix/v1/mapbox/driving/" + coords +
+    "?annotations=duration,distance&access_token=" + encodeURIComponent(token);
+  let r = await fetch(url);
+  if (r.status === 429) { await sleep(2500); r = await fetch(url); }
+  if (r.status === 401 || r.status === 403) throw new Error("TOKEN");
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json();
+  if (!j.durations) throw new Error("Jawaban Mapbox tidak lengkap");
+  const D = j.durations, K = j.distances;
+  for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
+    if (a === b) continue;
+    if (D[a][b] == null || K[a][b] == null) throw new Error("Ada titik yang tidak terjangkau jalan");
+    cache[pairKey(nodes[a], nodes[b])] = [Math.round(D[a][b]), Math.round(K[a][b])];
+  }
+  lsSet(MATRIX_KEY, cache);
+  return { dur: D, dist: K };
+}
+
+function lineMatrix(nodes) {
+  // perkiraan tanpa jaringan: garis lurus dikali 1,3, kecepatan rata-rata 30 km/jam
+  const dur = [], dist = [];
+  nodes.forEach((a, i) => {
+    dur.push([]); dist.push([]);
+    nodes.forEach((b, j) => {
+      const m = i === j ? 0 : hav(a, b) * 1.3 * 1000;
+      dist[i].push(m); dur[i].push(m / 1000 / 30 * 3600);
+    });
+  });
+  return { dur, dist };
+}
+
+// ---- urutan terbaik: mulai di node 0, lewati stop 1..n, berakhir mendekati node "end" (rumah) ----
+function pathCost(C, p, end) {
+  let s = C[0][p[0]];
+  for (let i = 0; i < p.length - 1; i++) s += C[p[i]][p[i + 1]];
+  if (end != null) s += C[p[p.length - 1]][end];
+  return s;
+}
+function solvePath(C, n, end) {
+  if (n === 0) return [];
+  if (n <= 13) {
+    const N = 1 << n;
+    const dp = new Float64Array(N * n).fill(Infinity), par = new Int8Array(N * n).fill(-1);
+    for (let i = 0; i < n; i++) dp[(1 << i) * n + i] = C[0][i + 1];
+    for (let m = 1; m < N; m++) for (let i = 0; i < n; i++) {
+      const cur = dp[m * n + i];
+      if (cur === Infinity || !((m >> i) & 1)) continue;
+      for (let j = 0; j < n; j++) {
+        if ((m >> j) & 1) continue;
+        const nm = m | (1 << j), v = cur + C[i + 1][j + 1];
+        if (v < dp[nm * n + j]) { dp[nm * n + j] = v; par[nm * n + j] = i; }
+      }
+    }
+    const full = N - 1;
+    let bi = 0, bv = Infinity;
+    for (let i = 0; i < n; i++) {
+      const v = dp[full * n + i] + (end != null ? C[i + 1][end] : 0);
+      if (v < bv) { bv = v; bi = i; }
+    }
+    const path = [];
+    let m = full, i = bi;
+    while (i !== -1) { path.push(i + 1); const p = par[m * n + i]; m ^= 1 << i; i = p; }
+    return path.reverse();
+  }
+  // banyak titik: terdekat berikutnya, lalu perbaikan 2-opt
+  let path = [];
+  const left = new Set(); for (let i = 1; i <= n; i++) left.add(i);
+  let cur = 0;
+  while (left.size) {
+    let b = -1, bv = Infinity;
+    left.forEach(j => { if (C[cur][j] < bv) { bv = C[cur][j]; b = j; } });
+    path.push(b); left.delete(b); cur = b;
+  }
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+      const np = path.slice(0, i).concat(path.slice(i, j + 1).reverse(), path.slice(j + 1));
+      if (pathCost(C, np, end) < pathCost(C, path, end) - 1e-9) { path = np; improved = true; }
+    }
+  }
+  return path;
+}
+
+// ---- tautan Google Maps (maks. 9 titik antara per tautan) ----
+function mapsRouteLinks(points) {
+  const links = [];
+  let origin = CONFIG.dapur, i = 0;
+  const f = p => p.lat + "," + p.lng;
+  while (i < points.length) {
+    const chunk = points.slice(i, i + 10);
+    const dest = chunk[chunk.length - 1], via = chunk.slice(0, -1);
+    links.push("https://www.google.com/maps/dir/?api=1&origin=" + f(origin) + "&destination=" + f(dest) +
+      (via.length ? "&waypoints=" + via.map(f).join("%7C") : "") + "&travelmode=driving");
+    origin = dest; i += 10;
+  }
+  return links;
+}
+
+const fmtKm = m => (m / 1000).toFixed(1).replace(".", ",") + " km";
+const fmtMin = s => Math.round(s / 60) + " mnt";
+
+function numIcon(n, color) {
+  return L.divIcon({ className: "pin", html: '<span class="pin-num" style="background:' + color + '">' + n + "</span>", iconSize: [22, 22], iconAnchor: [11, 11] });
+}
+
+async function hitungRute() {
+  const out = document.getElementById("rHasil");
+  const btn = document.getElementById("rGo");
+  out.innerHTML = ""; routeLayer.clearLayers();
+  const sess = currentSess();
+  if (!CUSTOMERS.length) { out.innerHTML = '<p class="imp-status">Belum ada Cust di peta. Impor spreadsheet dulu.</p>'; return; }
+  if (sess === "all" && CUSTOMERS.some(c => c.s && Object.keys(c.s).length)) {
+    out.innerHTML = '<p class="imp-status">Pilih sesi Lunch atau Dinner dulu. Rute dihitung per sesi karena kurir pulang di antara dua sesi.</p>'; return;
+  }
+  const useMb = document.getElementById("rMb").checked;
+  const token = (localStorage.getItem(TOKEN_KEY) || "").trim();
+  if (useMb && !token) { out.innerHTML = '<p class="imp-status">Token Mapbox belum diisi (bagian impor). Matikan pilihan jarak jalan Mapbox atau isi tokennya.</p>'; return; }
+  btn.disabled = true;
+  try {
+    const groups = groupByZone();
+    const notes = [];
+    for (const z of ZONE_DEFS) {
+      const list = groups.get(z.id);
+      if (!list.length) continue;
+      const home = homes[z.id] || null;
+      const nodes = [CONFIG.dapur].concat(list.map(c => ({ lat: c.lat, lng: c.lng })));
+      if (home) nodes.push(home);
+      const n = list.length, endIdx = home ? n + 1 : null;
+      let mat, method = "garis lurus x 1,3";
+      if (useMb && nodes.length <= 25) {
+        try { mat = await mapboxMatrix(nodes, token); method = "jarak jalan Mapbox"; }
+        catch (e) {
+          if (e.message === "TOKEN") { out.innerHTML = '<p class="imp-status">Token Mapbox ditolak. Periksa tokennya.</p>'; return; }
+          notes.push(kurirName(z.id) + ": Mapbox gagal (" + e.message + "), memakai perkiraan garis lurus.");
+        }
+      } else if (useMb) notes.push(kurirName(z.id) + ": titik terlalu banyak untuk Mapbox (maks. 23), memakai perkiraan garis lurus.");
+      if (!mat) mat = lineMatrix(nodes);
+      let costs = mat.dur, forced = null;
+      if (home && document.getElementById("rLast").checked) {
+        // titik terakhir dipaksa Cust yang paling dekat dengan rumah kurir
+        forced = 1;
+        for (let i = 2; i <= n; i++) if (mat.dur[i][endIdx] < mat.dur[forced][endIdx]) forced = i;
+        costs = mat.dur.map(r => r.slice());
+        for (let i = 1; i <= n; i++) if (i !== forced) costs[i][endIdx] = 1e12;
+      }
+      let order = solvePath(costs, n, endIdx);
+      if (forced && order[order.length - 1] !== forced) order = order.filter(i => i !== forced).concat(forced);
+      // ringkasan
+      let dist = 0, dur = 0, prev = 0;
+      const legs = order.map(i => { const l = { d: mat.dist[prev][i], t: mat.dur[prev][i] }; dist += l.d; dur += l.t; prev = i; return l; });
+      const homeLeg = home ? { d: mat.dist[prev][endIdx], t: mat.dur[prev][endIdx] } : null;
+      const stops = order.map(i => list[i - 1]);
+
+      // gambar di peta
+      const pts = [[CONFIG.dapur.lat, CONFIG.dapur.lng]].concat(stops.map(c => [c.lat, c.lng]));
+      L.polyline(pts, { color: z.color, weight: 4, opacity: 0.9 }).addTo(routeLayer);
+      if (home) L.polyline([pts[pts.length - 1], [home.lat, home.lng]], { color: z.color, weight: 3, opacity: 0.8, dashArray: "6 8" }).addTo(routeLayer);
+      stops.forEach((c, k) => L.marker([c.lat, c.lng], { icon: numIcon(k + 1, z.color), zIndexOffset: 300 }).bindTooltip(c.name).addTo(routeLayer));
+
+      // daftar
+      const title = kurirName(z.id) + " - zona " + z.name;
+      const div = document.createElement("div");
+      div.className = "kblock";
+      div.innerHTML = '<h3><span class="swatch" style="background:' + esc(z.color) + '"></span>' + esc(title) +
+        ' <small>' + n + ' titik, ' + boxSum(list) + ' box</small></h3>' +
+        '<p class="imp-status">Dapur sampai titik terakhir: <b>' + fmtKm(dist) + '</b>, sekitar <b>' + fmtMin(dur) + '</b> (' + method + ')' +
+        (homeLeg ? '. Dari titik terakhir ke rumah: ' + fmtKm(homeLeg.d) + ', sekitar ' + fmtMin(homeLeg.t) + '.' : '. Rumah belum diatur, jadi rute dibuat terpendek tanpa titik akhir tertentu.') + '</p>';
+      const ol = document.createElement("ol");
+      stops.forEach((c, k) => {
+        const li = document.createElement("li");
+        li.textContent = c.name + " (" + boxFor(c) + " box)" + (c._kec ? " - " + c._kec : "") + " [" + fmtKm(legs[k].d) + "]";
+        ol.appendChild(li);
+      });
+      div.appendChild(ol);
+      const copy = document.createElement("button");
+      copy.type = "button"; copy.className = "btn"; copy.textContent = "Salin rute";
+      copy.addEventListener("click", async () => {
+        const lines = [title + " - " + currentSessLabel() + " (" + n + " Cust, " + boxSum(list) + " box)", "Berangkat dari dapur, ikuti urutan ini:"];
+        stops.forEach((c, k) => {
+          lines.push((k + 1) + ". " + c.name + " (" + boxFor(c) + " box)" + (c.phone ? " | " + c.phone : ""));
+          lines.push("   " + c.address + (c._kec ? " [" + c._kec + "]" : ""));
+        });
+        mapsRouteLinks(stops).forEach((u, k, a) => lines.push("Peta" + (a.length > 1 ? " bagian " + (k + 1) : "") + ": " + u));
+        const ok = await copyText(lines.join("\n"));
+        copy.textContent = ok ? "Tersalin" : "Gagal menyalin";
+        setTimeout(() => { copy.textContent = "Salin rute"; }, 2000);
+      });
+      div.appendChild(copy);
+      const kb = document.createElement("div");
+      kb.className = "kbtns";
+      mapsRouteLinks(stops).forEach((u, k, a) => {
+        const A = document.createElement("a");
+        A.href = u; A.target = "_blank"; A.rel = "noopener"; A.className = "btn";
+        A.textContent = "Buka di Google Maps" + (a.length > 1 ? " (bagian " + (k + 1) + ")" : "");
+        kb.appendChild(A);
+      });
+      div.appendChild(kb);
+      out.appendChild(div);
+    }
+    if (!out.children.length) out.innerHTML = '<p class="imp-status">Tidak ada Cust di dalam zona untuk sesi ini.</p>';
+    const none = groups.get("_none");
+    if (none.length) notes.push(none.length + " Cust di luar zona tidak ikut dirutekan.");
+    if (notes.length) { const p = document.createElement("p"); p.className = "imp-status"; p.textContent = notes.join(" "); out.insertBefore(p, out.firstChild); }
+  } catch (e) {
+    out.innerHTML = '<p class="imp-status">Gagal menghitung rute: ' + esc(e.message) + "</p>";
+  } finally { btn.disabled = false; }
+}
+document.getElementById("rGo").addEventListener("click", hitungRute);
+document.getElementById("rClear").addEventListener("click", clearRoute);
+
 
 const GEO_NOTE = { link: "dari link Maps", kolom: "dari kolom koordinat", alamat: "perkiraan dari alamat" };
 
@@ -650,29 +1004,36 @@ ui.go.addEventListener("click", async () => {
     let raw = [];
     wb.SheetNames.forEach(n => {
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true });
-      const parsed = parseRows(rows);
+      const parsed = parseRows(rows, n);
       if (parsed) raw = raw.concat(parsed);
     });
     if (!raw.length) { say("Tidak ada Cust terbaca. Pastikan ada baris judul dengan kolom Nama dan Alamat."); return; }
 
-    // gabung: satu Cust satu baris (kunci = nomor telepon, atau nama + alamat)
-    const existing = loadStored();
-    const byKey = new Map(existing.map(c => [c.key, c]));
-    let added = 0, updated = 0;
-    const todo = [];
+    // gabung: satu Cust satu baris (kunci = nomor telepon, atau nama + alamat).
+    // Isi file menggantikan daftar lama (daftar harian). Titik yang sudah pernah ketemu dipakai ulang.
+    const oldByKey = new Map(loadStored().map(c => [c.key, c]));
+    const byKey = new Map();
     raw.forEach(c => {
-      const old = byKey.get(c.key);
-      if (old) {
-        const sameAddr = norm(old.address) === norm(c.address);
-        const merged = Object.assign({}, old, { name: c.name, phone: c.phone, address: c.address, box: c.box });
-        if (c.lat != null) { merged.lat = c.lat; merged.lng = c.lng; merged.src = c.src; }
-        else if (!sameAddr) { merged.lat = null; merged.lng = null; merged.src = ""; }
-        byKey.set(c.key, merged);
-        updated++;
-      } else { byKey.set(c.key, c); added++; }
+      const prev = byKey.get(c.key);
+      if (prev) {
+        // baris yang sama di sheet lain (misalnya tab Lunch dan tab Dinner)
+        Object.keys(c.s || {}).forEach(k => { prev.s[k] = (prev.s[k] || 0) + c.s[k]; });
+        const sum = Object.values(prev.s).reduce((a, b) => a + b, 0);
+        prev.box = sum || Math.max(prev.box, c.box);
+        if (prev.lat == null && c.lat != null) { prev.lat = c.lat; prev.lng = c.lng; prev.src = c.src; }
+        return;
+      }
+      byKey.set(c.key, Object.assign({}, c, { s: Object.assign({}, c.s) }));
+    });
+    let reused = 0;
+    byKey.forEach(c => {
+      const old = oldByKey.get(c.key);
+      if (c.lat == null && old && old.lat != null && norm(old.address) === norm(c.address)) {
+        c.lat = old.lat; c.lng = old.lng; c.src = old.src; reused++;
+      }
     });
     const all = Array.from(byKey.values());
-    all.forEach(c => { if (c.lat == null) todo.push(c); });
+    const todo = all.filter(c => c.lat == null);
 
     // cari koordinat dari alamat untuk yang belum punya
     const token = (localStorage.getItem(TOKEN_KEY) || ui.token.value || "").trim();
@@ -695,11 +1056,12 @@ ui.go.addEventListener("click", async () => {
     if (!lsSet(STORE_KEY, all)) { say("Data gagal disimpan di HP (penyimpanan penuh atau diblokir)."); return; }
     CUSTOMERS = prepare(all);
     render(false);
-    clearKurirResult();
+    clearKurirResult(); clearRoute();
     const pts = CUSTOMERS.map(c => [c.lat, c.lng]);
     if (pts.length) map.fitBounds(L.latLngBounds(pts), { maxZoom: 14, padding: [40, 40] });
 
-    let msg = "Selesai: " + added + " Cust baru, " + updated + " diperbarui, " + CUSTOMERS.length + " tampil di peta.";
+    let msg = "Selesai: " + all.length + " Cust dari file, " + CUSTOMERS.length + " tampil di peta. Daftar sebelumnya diganti.";
+    if (reused) msg += " " + reused + " titik dipakai ulang dari impor sebelumnya.";
     if (found) msg += " " + found + " lokasi dicari dari alamat (perkiraan).";
     if (needToken) msg += " " + todo.length + " alamat belum punya titik karena token Mapbox belum diisi.";
     if (missing.length) msg += " Tidak ketemu: " + missing.slice(0, 8).join(", ") + (missing.length > 8 ? " dan " + (missing.length - 8) + " lainnya" : "") + ".";
@@ -725,7 +1087,9 @@ async function loadData() {
 
 drawKecamatan();
 buildZoneList();
+drawHomes();
 buildKurirRows();
+document.getElementById("sesi").addEventListener("change", () => { clearKurirResult(); clearRoute(); render(false); });
 loadData().then(d => {
   const stored = CONFIG.supabaseUrl ? [] : loadStored();
   CUSTOMERS = prepare(stored.length ? stored : d);
